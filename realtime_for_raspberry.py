@@ -67,7 +67,7 @@ def embed_query(text: str):
 #shutil.copytree(CHROMA_PATH, '/Users/hanouf/Downloads/akid_final/hajj_e5_chroma')
 
 # Then point Chroma at the copy
-CHROMA_PATH = '/Users/hanouf/Downloads/akid_final/hajj_e5_chroma'
+CHROMA_PATH = '/home/pi/Haj-and-Umrah-assistant-using-RAG-/hajj_e5_chroma'
 clientc = chromadb.PersistentClient(path=CHROMA_PATH)
 collection = clientc.get_or_create_collection(name='hajj_e5', metadata={'hnsw:space': 'cosine'})
 
@@ -214,8 +214,11 @@ from openwakeword.model import Model #safa
 FRAME_DURATION = 0.08  # 80 ms
 FRAME_SIZE = int(SAMPLE_RATE * FRAME_DURATION)
 
-WW_MODEL_PATH = "/Users/hanouf/Downloads/akid_final/data/Safa.onnx"  # PATH 
+WW_MODEL_PATH = "/home/pi/Haj-and-Umrah-assistant-using-RAG-/data/Safa.onnx"  # PATH 
 wake_model = Model(inference_framework="onnx", wakeword_models=[WW_MODEL_PATH])
+
+def play_wakeword_sound():
+    os.system("cvlc --play-and-exit /home/pi/Downloads/speech.mp3")
 
 def wait_for_wakeword(threshold: float = 0.5) -> bool:
 
@@ -226,27 +229,30 @@ def wait_for_wakeword(threshold: float = 0.5) -> bool:
             print(status)
         scores = wake_model.predict(indata[:, 0])
         for name, score in scores.items():
-            if score > threshold:
+            if score > threshold and not detected["ok"]:
                 print(f"[WakeWord] Detected: {name} ({score:.2f})")
                 detected["ok"] = True
-                raise sd.CallbackStop() 
+                play_wakeword_sound()
+                #raise sd.CallbackStop() 
 
     print(" Listening for wake word...")
-    try:
-        with sd.InputStream(
-            channels=1,
-            samplerate=SAMPLE_RATE,
-            blocksize=FRAME_SIZE,
-            dtype='int16',
-            callback=audio_callback
-        ):
-            while not detected["ok"]:
-                sd.sleep(50)
-    except sd.CallbackStop:
-        pass
-    except KeyboardInterrupt:
-        print("\n[WakeWord] Stopped by user.")
-        return False
+    #try:
+    with sd.InputStream(
+        channels=1,
+        samplerate=SAMPLE_RATE,
+        blocksize=FRAME_SIZE,
+        dtype='int16',
+        callback=audio_callback
+    ):
+        while not detected["ok"]:
+            if esc_pressed(10):
+                return False
+            sd.sleep(50)
+    #except sd.CallbackStop:
+     #   pass
+    #except KeyboardInterrupt:
+     #   print("\n[WakeWord] Stopped by user.")
+      #  return False
 
     return detected["ok"]
 
@@ -258,7 +264,11 @@ def main_loop():
                 print("🚪 Exiting...")
                 break
 
-            wait_for_wakeword(threshold=0.5) #SAFA
+            #wait_for_wakeword(threshold=0.5) #SAFA
+            if not wait_for_wakeword(threshold=0.5):
+                break
+            
+            
             wav_buf = record_wav_to_buffer()
             txt = transcribe(wav_buf)
             print("User:", txt)
@@ -273,8 +283,10 @@ def main_loop():
             if USE_NEW_SDK:
                 audio_path = tts_to_wav_file(answer, voice="alloy")
                 play_wav(audio_path)
+                time.sleep(2)
             else:
                 print("⚠️ Install new OpenAI SDK for TTS:  pip install -U openai")
+            
     '''
 
     voice options:
